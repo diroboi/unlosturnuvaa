@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turnuva Ağacı</title>
+<meta name="claude:search" content="Rastgele eşleşmeli turnuva ağacı (bracket) oluşturucu. Katılımcı isimleri girilir, site rastgele eşleştirir, kazananlara tıklandıkça turlar ilerler; tek sayıda katılımcıda biri bay geçer. İsteğe bağlı lower bracket ile çift eleme. Koyu temalı, sütunlu bracket görünümü.">
+<meta name="color-scheme" content="dark">
+<style>
+  :root{
+    --bg:#0f1117; --panel:#181b24; --panel2:#20242f; --line:#2c3140;
+    --text:#e8eaf0; --muted:#8b91a3; --accent:#6c8cff; --win:#3ecf8e; --lose:#6b7080;
+    --gold:#ffc94d; --lower:#ff8a5c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:20px 28px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;flex:1}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 16px;border-radius:8px}
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  main{padding:24px 28px}
+
+  /* Kurulum */
+  .setup{max-width:620px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
+  .setup h2{margin:0 0 4px;font-size:18px}
+  .setup p.hint{margin:0 0 18px;color:var(--muted);font-size:14px}
+  .row{display:flex;gap:8px}
+  input[type=text]{flex:1;font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+  input[type=text]:focus{outline:none;border-color:var(--accent)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;min-height:20px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 8px 6px 14px;display:flex;align-items:center;gap:6px;font-size:14px}
+  .chip button{border:none;background:none;color:var(--muted);padding:0 6px;font-size:16px;line-height:1}
+  .chip button:hover{color:#ff6b6b}
+  .count{color:var(--muted);font-size:13px}
+  .opt{display:flex;align-items:flex-start;gap:10px;margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+  .opt input{margin-top:3px;width:18px;height:18px;accent-color:var(--accent)}
+  .opt small{display:block;color:var(--muted);margin-top:2px}
+  .err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:6px}
+
+  /* Ağaç */
+  .champion{text-align:center;margin:0 auto 24px;padding:22px;border-radius:14px;max-width:520px;
+    background:linear-gradient(135deg,rgba(255,201,77,.18),rgba(108,140,255,.12));border:1px solid var(--gold)}
+  .champion .t{color:var(--gold);font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+  .champion .n{font-size:30px;font-weight:700;margin-top:6px}
+  .bracket-title{font-size:15px;font-weight:600;margin:8px 0 12px;display:flex;align-items:center;gap:8px}
+  .bracket-title .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+  .bracket-title.lower .dot{background:var(--lower)}
+  .bracket-title.final .dot{background:var(--gold)}
+  .bracket{display:flex;gap:28px;overflow-x:auto;padding-bottom:16px;margin-bottom:24px;align-items:flex-start}
+  .round{min-width:220px;display:flex;flex-direction:column;gap:12px}
+  .round h3{margin:0 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+  .match{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .match.pending{border-color:var(--accent);box-shadow:0 0 0 1px rgba(108,140,255,.25)}
+  .lowerb .match.pending{border-color:var(--lower);box-shadow:0 0 0 1px rgba(255,138,92,.25)}
+  .slot{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:none;border-radius:0;background:none;padding:10px 12px;gap:8px}
+  .slot + .slot{border-top:1px solid var(--line)}
+  .slot.clickable:hover{background:var(--panel2)}
+  .slot:disabled{opacity:1;cursor:default}
+  .slot.win{color:var(--win);font-weight:600}
+  .slot.win::after{content:"✓"}
+  .slot.lose{color:var(--lose);text-decoration:line-through}
+  .bye{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;color:var(--muted);font-size:14px}
+  .bye b{color:var(--text)}
+  .note{color:var(--muted);font-size:13px;margin:-4px 0 14px}
+  .waiting{color:var(--muted);font-size:13px;font-style:italic;padding:6px 0}
+  .viewer{color:var(--muted);font-size:14px;border:1px solid var(--line);border-radius:999px;padding:6px 14px}
+  #status{color:#ff6b6b;font-size:13px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:380px;width:100%}
+  .modal p{margin:0 0 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">🏆 Turnuva Ağacı</h1>
+  <span id="status"></span>
+  <div id="actions"></div>
+</header>
+<main id="app"></main>
+
+<script>
+const KEY = "turnuva-v1";
+let state = null;      // aktif turnuva
+let history = [];      // geri alma için anlık görüntüler
+let draft = { names: [], double: false };  // kurulum ekranı
+let canEdit = true;    // izleyiciler için false
+let mode = "loading";  // loading | local | shared
+let db = null, lastJson = null, writing = false, pendingWrite = false;
+const DOC = "t/current";
+
+/* ---------- Kayıt ---------- */
+function snapshotJson(){ return JSON.stringify({ state, history: history.slice(-40), draft }); }
+function applyJson(json){
+  const d = JSON.parse(json);
+  state = d.state || null; history = d.history || []; draft = d.draft || { names: [], double: false };
+}
+function save(){
+  if(!canEdit) return;
+  const json = snapshotJson();
+  if(mode === "local"){ try{ localStorage.setItem(KEY, json); }catch(e){} return; }
+  if(mode === "shared"){ lastJson = json; flush(); }
+}
+async function flush(){
+  if(writing){ pendingWrite = true; return; }
+  writing = true;
+  try{ await db.doc(DOC).set({ json: lastJson }); setStatus(""); }
+  catch(e){ setStatus("Kaydedilemedi: " + (e && e.message || e)); }
+  writing = false;
+  if(pendingWrite){ pendingWrite = false; flush(); }
+}
+function setStatus(t){ const el = document.getElementById("status"); if(el) el.textContent = t; }
+function loadLocal(){
+  try{ const j = localStorage.getItem(KEY); if(j) applyJson(j); }catch(e){}
+}
+
+/* Sayfa açıldığında: claude.ai'de ortak veritabanı, değilse tarayıcı hafızası */
+async function init(){
+  const c = window.claude;
+  if(!c || !c.use){ mode = "local"; loadLocal(); render(); return; }
+  render();
+  const timer = setTimeout(() => { if(mode === "loading"){ setStatus("Bağlantı yavaş, bekleniyor…"); } }, 10000);
+  try{
+    db = await c.use("db");
+    if(!db){ clearTimeout(timer); mode = "local"; loadLocal(); render(); return; }
+    const user = await c.use("user");
+    canEdit = user ? ((await user.canEdit()) ?? false) : false;
+    db.doc(DOC).onSnapshot(snap => {
+      clearTimeout(timer);
+      const first = mode === "loading";
+      mode = "shared";
+      if(snap.exists){
+        const json = snap.data().json;
+        if(json !== lastJson || first){ lastJson = json; applyJson(json); render(); }
+      } else if(first){ render(); }
+    }, err => { clearTimeout(timer); setStatus("Veri okunamadı: " + (err && err.message || err)); });
+  }catch(e){ clearTimeout(timer); mode = "local"; loadLocal(); render(); }
+}
+
+/* Sayfa içi onay penceresi (confirm() bu ortamda çalışmıyor) */
+function ask(text, onYes){
+  const d = document.createElement("div");
+  d.className = "modal";
+  d.innerHTML = `<div class="box"><p></p><div class="row" style="justify-content:flex-end"><button data-n>Vazgeç</button><button class="primary" data-y>Evet</button></div></div>`;
+  d.querySelector("p").textContent = text;
+  d.querySelector("[data-n]").onclick = () => d.remove();
+  d.querySelector("[data-y]").onclick = () => { d.remove(); onYes(); };
+  document.body.appendChild(d);
+  d.querySelector("[data-y]").focus();
+}
+
+/* ---------- Yardımcılar ---------- */
+function shuffle(a){ a = a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+const pairKey = (a,b) => a<b ? a+"-"+b : b+"-"+a;
+const name = i => state.players[i];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const roundDone = r => r.matches.every(m => m.w !== null);
+const winnersOf = r => r.matches.map(m => m.w).concat(r.bye !== null ? [r.bye] : []);
+const losersOf  = r => r.matches.map(m => m.w === m.a ? m.b : m.a);
+
+function metPairs(){
+  const s = new Set();
+  for(const r of state.upper.concat(state.lower)) for(const m of r.matches) s.add(pairKey(m.a,m.b));
+  return s;
+}
+
+/* Bir havuzu rastgele eşleştirir. Tek sayıdaysa biri "bay" geçer (en az bay geçmiş olanlar arasından). */
+function pairRound(pool){
+  pool = pool.slice();
+  let bye = null;
+  if(pool.length % 2){
+    const min = Math.min(...pool.map(p => state.byes[p] || 0));
+    const cand = pool.filter(p => (state.byes[p] || 0) === min);
+    bye = cand[Math.floor(Math.random()*cand.length)];
+    pool.splice(pool.indexOf(bye), 1);
+    state.byes[bye] = (state.byes[bye] || 0) + 1;
+  }
+  // Mümkünse daha önce karşılaşanları tekrar eşleştirme
+  const met = metPairs();
+  let best = null, bestScore = Infinity;
+  for(let t=0; t<60; t++){
+    const s = shuffle(pool); let sc = 0;
+    for(let i=0;i<s.length;i+=2) if(met.has(pairKey(s[i],s[i+1]))) sc++;
+    if(sc < bestScore){ bestScore = sc; best = s; }
+    if(sc === 0) break;
+  }
+  const matches = [];
+  for(let i=0;i<best.length;i+=2) matches.push({ a: best[i], b: best[i+1], w: null });
+  return { matches, bye, done: false };
+}
+
+/* ---------- Turnuva akışı ---------- */
+function createTournament(names, double){
+  state = {
+    players: names.slice(), double,
+    upper: [], lower: [], final: [],
+    byes: {}, lowerPool: [], lowerFed: 0,
+    upperChamp: null, lowerChamp: null, champion: null
+  };
+  history = [];
+  state.upper.push(pairRound(shuffle(names.map((_,i)=>i))));
+  advance();
+}
+
+function advance(){
+  let changed = true;
+  while(changed){
+    changed = false;
+
+    // Üst tur bittiyse kazananlarla yeni tur
+    const U = state.upper[state.upper.length-1];
+    if(!U.done && roundDone(U)){
+      U.done = true; changed = true;
+      const w = winnersOf(U);
+      if(w.length >= 2) state.upper.push(pairRound(w));
+      else state.upperChamp = w[0];
+    }
+
+    if(!state.double){
+      if(state.upperChamp !== null && state.champion === null){ state.champion = state.upperChamp; changed = true; }
+      continue;
+    }
+
+    // Alt bracket
+    const L = state.lower[state.lower.length-1];
+    if(L && !L.done && roundDone(L)){
+      L.done = true; changed = true;
+      state.lowerPool = winnersOf(L);
+    }
+    const lowerIdle = !L || L.done;
+    if(lowerIdle && state.lowerChamp === null){
+      const doneUpper = state.upper.filter(r => r.done).length;
+      if(state.lowerFed < doneUpper){
+        // Üst bracket'tan düşenleri alt bracket'a ekle
+        const pool = state.lowerPool.concat(losersOf(state.upper[state.lowerFed]));
+        state.lowerFed++; changed = true;
+        if(pool.length >= 2){ state.lower.push(pairRound(pool)); state.lowerPool = []; }
+        else state.lowerPool = pool;
+      } else if(state.upperChamp !== null){
+        if(state.lowerPool.length >= 2){ state.lower.push(pairRound(state.lowerPool)); state.lowerPool = []; changed = true; }
+        else if(state.lowerPool.length === 1){ state.lowerChamp = state.lowerPool[0]; changed = true; }
+      }
+    }
+
+    // Büyük final
+    if(state.upperChamp !== null && state.lowerChamp !== null && state.champion === null){
+      if(!state.final.length){
+        state.final.push({ a: state.upperChamp, b: state.lowerChamp, w: null }); changed = true;
+      } else {
+        const f = state.final[state.final.length-1];
+        if(f.w !== null){
+          // Alt bracket şampiyonu ilk finali kazanırsa rövanş (üst şampiyonun ilk yenilgisi)
+          if(state.final.length === 1 && f.w === state.lowerChamp)
+            state.final.push({ a: state.upperChamp, b: state.lowerChamp, w: null });
+          else state.champion = f.w;
+          changed = true;
+        }
+      }
+    }
+  }
+}
+
+function pick(section, ri, mi, side){
+  if(!canEdit) return;
+  let m, locked;
+  if(section === "f"){ m = state.final[mi]; locked = state.champion !== null || mi !== state.final.length-1; }
+  else { const r = (section === "u" ? state.upper : state.lower)[ri]; m = r.matches[mi]; locked = r.done; }
+  if(locked) return;
+  const w = side === "a" ? m.a : m.b;
+  if(m.w === w) return;
+  history.push(JSON.stringify(state));
+  m.w = w;
+  advance(); save(); render();
+}
+
+function undo(){
+  if(!canEdit || !history.length) return;
+  state = JSON.parse(history.pop());
+  save(); render();
+}
+
+/* ---------- Görünüm ---------- */
+function roundLabel(rounds, i, kind){
+  const r = rounds[i];
+  if(kind === "u" && !state.double && r.matches.length === 1 && r.bye === null) return "Final";
+  if(kind === "u" && state.double && r.matches.length === 1 && r.bye === null) return "Üst Bracket Finali";
+  return (i+1) + ". Tur";
+}
+
+function matchHTML(m, section, ri, mi, locked){
+  locked = locked || !canEdit;
+  const cls = s => {
+    const p = s === "a" ? m.a : m.b;
+    if(m.w === null) return locked ? "" : "clickable";
+    return m.w === p ? "win" + (locked ? "" : " clickable") : "lose" + (locked ? "" : " clickable");
+  };
+  const btn = s => `<button class="slot ${cls(s)}" ${locked ? "disabled" : ""}
+      onclick="pick('${section}',${ri},${mi},'${s}')"><span>${esc(name(s==="a"?m.a:m.b))}</span></button>`;
+  return `<div class="match ${m.w === null && !locked ? "pending" : ""}">${btn("a")}${btn("b")}</div>`;
+}
+
+function bracketHTML(rounds, kind){
+  return `<div class="bracket ${kind === "l" ? "lowerb" : ""}">` + rounds.map((r, ri) => `
+    <div class="round">
+      <h3>${roundLabel(rounds, ri, kind)}</h3>
+      ${r.matches.map((m, mi) => matchHTML(m, kind, ri, mi, r.done)).join("")}
+      ${r.bye !== null ? `<div class="bye"><b>${esc(name(r.bye))}</b> bay geçti → sonraki tura</div>` : ""}
+    </div>`).join("") + `</div>`;
+}
+
+function renderSetup(){
+  document.getElementById("actions").innerHTML = "";
+  const n = draft.names.length;
+  if(!canEdit){
+    document.getElementById("app").innerHTML = `
+      <div class="setup">
+        <h2>Turnuva henüz başlamadı</h2>
+        <p class="hint">Düzenleyici katılımcıları giriyor. Turnuva ağacı oluşturulunca burada otomatik görünecek.</p>
+        <div class="count">${n} katılımcı</div>
+        <div class="chips">${draft.names.map(x => `<span class="chip" style="padding-right:14px">${esc(x)}</span>`).join("")}</div>
+      </div>`;
+    return;
+  }
+  document.getElementById("app").innerHTML = `
+    <div class="setup">
+      <h2>Katılımcılar</h2>
+      <p class="hint">İsimleri tek tek yazıp Enter'a basın. Virgülle veya alt alta yapıştırarak toplu da ekleyebilirsiniz.</p>
+      <div class="row">
+        <input type="text" id="nameInput" placeholder="Katılımcı adı" autocomplete="off">
+        <button onclick="addNames()">Ekle</button>
+      </div>
+      <div class="err" id="err"></div>
+      <div class="count">${n} katılımcı${n % 2 && n > 1 ? " · tek sayı: her turda biri bay geçecek" : ""}</div>
+      <div class="chips">${draft.names.map((x,i) => `<span class="chip">${esc(x)}<button title="Sil" onclick="removeName(${i})">×</button></span>`).join("")}</div>
+      <label class="opt">
+        <input type="checkbox" id="dbl" ${draft.double ? "checked" : ""} onchange="draft.double=this.checked;save()">
+        <span><b>Lower bracket (çift eleme)</b>
+          <small>Açıkken ilk maçını kaybeden elenmez, alt bracket'a düşer. İkinci yenilgide elenir. Üst ve alt bracket şampiyonları büyük finalde karşılaşır.</small></span>
+      </label>
+      <div class="row" style="justify-content:space-between">
+        <button onclick="ask('Tüm isimler silinsin mi?',()=>{draft.names=[];save();render()})" ${n ? "" : "disabled"}>Listeyi temizle</button>
+        <button class="primary" onclick="start()" ${n >= 2 ? "" : "disabled"}>🎲 Rastgele Turnuva Ağacı Oluştur</button>
+      </div>
+    </div>`;
+  const inp = document.getElementById("nameInput");
+  inp.focus();
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") addNames(); });
+  inp.addEventListener("paste", e => {
+    const t = (e.clipboardData || window.clipboardData).getData("text");
+    if(/[\n,]/.test(t)){ e.preventDefault(); addNames(t); }
+  });
+}
+
+function addNames(text){
+  const inp = document.getElementById("nameInput");
+  const raw = text !== undefined ? text : inp.value;
+  const parts = raw.split(/[\n,]/).map(s => s.trim()).filter(Boolean);
+  const lower = draft.names.map(x => x.toLocaleLowerCase("tr"));
+  const dup = [];
+  for(const p of parts){
+    const k = p.toLocaleLowerCase("tr");
+    if(lower.includes(k)) dup.push(p); else { draft.names.push(p); lower.push(k); }
+  }
+  save(); render();
+  if(dup.length) document.getElementById("err").textContent = "Zaten listede: " + dup.join(", ");
+}
+function removeName(i){ draft.names.splice(i,1); save(); render(); }
+
+function start(){
+  createTournament(draft.names, draft.double);
+  save(); render();
+}
+function reshuffle(){ if(!canEdit) return; createTournament(state.players, state.double); save(); render(); }
+function newTournament(){
+  ask("Mevcut turnuva silinip katılımcı listesine dönülsün mü?", () => { state = null; history = []; save(); render(); });
+}
+
+function renderTournament(){
+  document.getElementById("actions").innerHTML = !canEdit ? `<span class="viewer">👁 Sadece izleme</span>` : `
+    <button onclick="undo()" ${history.length ? "" : "disabled"}>↶ Geri al</button>
+    <button onclick="reshuffle()" ${history.length ? "disabled" : ""} title="Sadece hiç sonuç girilmemişken">🎲 Yeniden karıştır</button>
+    <button onclick="newTournament()">Yeni turnuva</button>`;
+
+  let h = "";
+  if(state.champion !== null)
+    h += `<div class="champion"><div class="t">🏆 Şampiyon</div><div class="n">${esc(name(state.champion))}</div></div>`;
+  else if(canEdit)
+    h += `<p class="note">Maçı kazanan oyuncunun adına tıklayın. Bir turdaki tüm maçlar bitince sonraki tur otomatik ve rastgele oluşturulur.</p>`;
+
+  h += `<div class="bracket-title"><span class="dot"></span>${state.double ? "Üst Bracket" : "Turnuva Ağacı"}</div>`;
+  h += bracketHTML(state.upper, "u");
+
+  if(state.double){
+    h += `<div class="bracket-title lower"><span class="dot"></span>Alt Bracket (Lower)</div>`;
+    if(state.lower.length) h += bracketHTML(state.lower, "l");
+    else h += `<div class="waiting" style="margin-bottom:24px">Üst bracket'ta ilk tur bitince kaybedenler buraya düşecek.</div>`;
+    if(state.lowerPool.length && state.lowerChamp === null && (!state.lower.length || state.lower[state.lower.length-1].done))
+      h += `<div class="waiting" style="margin:-12px 0 24px">Bekleyen: ${state.lowerPool.map(p => esc(name(p))).join(", ")} (üst bracket'tan rakip bekleniyor)</div>`;
+
+    if(state.final.length){
+      h += `<div class="bracket-title final"><span class="dot"></span>Büyük Final</div><div class="bracket">`;
+      state.final.forEach((m, i) => {
+        h += `<div class="round"><h3>${i === 0 ? "Büyük Final" : "Rövanş (Bracket Reset)"}</h3>
+          ${matchHTML(m, "f", 0, i, state.champion !== null || i !== state.final.length-1)}
+          ${i === 0 ? `<div class="note" style="margin:0;font-size:12px">${esc(name(state.lowerChamp))} kazanırsa rövanş oynanır.</div>` : ""}</div>`;
+      });
+      h += `</div>`;
+    }
+  }
+  document.getElementById("app").innerHTML = h;
+}
+
+function render(){
+  if(mode === "loading"){
+    document.getElementById("actions").innerHTML = "";
+    document.getElementById("app").innerHTML = `<p class="waiting" style="text-align:center">Yükleniyor…</p>`;
+    return;
+  }
+  state ? renderTournament() : renderSetup();
+}
+
+init();
+</script>
+</body>
+</html>
